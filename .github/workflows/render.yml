@@ -1,0 +1,66 @@
+name: Render Short Undangan APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'short-undangan-apk.zip'
+
+concurrency:
+  group: render-undangan
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unzip dan siapkan alat
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-color-emoji fonts-nunito fonts-dejavu unzip
+          unzip -o short-undangan-apk.zip
+          cd web && npm ci
+      - name: Render bagian ${{ matrix.part }}
+        run: |
+          TOTAL=2177
+          A=$(( ${{ matrix.part }} * TOTAL / 20 ))
+          B=$(( (${{ matrix.part }} + 1) * TOTAL / 20 ))
+          NAMA=$(printf "part-%02d" ${{ matrix.part }})
+          CHROME=/usr/bin/google-chrome node cartoon/make.mjs scene.js out/$NAMA.mp4 --range $A,$B
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: out/part-*.mp4
+          retention-days: 3
+
+  gabung:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: part-*
+          merge-multiple: true
+      - name: Gabungkan video dan suara
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg unzip
+          unzip -o short-undangan-apk.zip audio.m4a
+          for f in $(ls parts/part-*.mp4 | sort); do echo "file '$f'"; done > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -i audio.m4a -map 0:v -map 1:a -c:v copy -af loudnorm=I=-14:TP=-1:LRA=11 -ar 48000 -c:a aac -b:a 192k -shortest -movflags +faststart short-undangan-apk.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VIDEO-JADI
+          path: short-undangan-apk.mp4
+          retention-days: 14
