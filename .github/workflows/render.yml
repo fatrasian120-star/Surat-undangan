@@ -35,7 +35,16 @@ jobs:
           A=$(( ${{ matrix.part }} * TOTAL / 20 ))
           B=$(( (${{ matrix.part }} + 1) * TOTAL / 20 ))
           NAMA=$(printf "part-%02d" ${{ matrix.part }})
-          CHROME=/usr/bin/google-chrome node cartoon/make.mjs scene.js out/$NAMA.mp4 --range $A,$B
+          for TRY in 1 2 3; do
+            echo "Percobaan $TRY"
+            pkill -f chrome || true
+            if CHROME=/usr/bin/google-chrome node cartoon/make.mjs scene.js out/$NAMA.mp4 --range $A,$B; then
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "Gagal setelah 3 percobaan"
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: part-${{ matrix.part }}
